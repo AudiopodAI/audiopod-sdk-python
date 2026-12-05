@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased
+
+### Podcast episodes: stereo master and busy responses (WEB-1370)
+
+- Every podcast episode, API included, is now a mastered stereo file at -16
+  LUFS: MP3 192 kbps plus WAV (was mono, MP3 128 kbps).
+- While a paid step is running for a project, paid podcast requests and
+  outline/transcript saves return 409 with `Retry-After`; nothing is charged.
+- Projects report `master_pending` and `master_update_failed` while the
+  episode is re-mastered after a single-line re-voice.
+- No SDK code change.
+
 ## 2.12.0 — 2026-10-16
 
 ### Added — sentence-level re-narration (PLAT-3970)
