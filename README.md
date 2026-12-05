@@ -324,6 +324,23 @@ async def main():
 asyncio.run(main())
 ```
 
+## Podcasts: episode output and busy responses
+
+- Every podcast episode is a mastered stereo file at 44.1 kHz and -16 LUFS
+  (-1 dBTP true peak): MP3 at 192 kbps (`combined_audio_mp3_url`) plus WAV
+  (`combined_audio_url`).
+- One paid step runs at a time per project. While outline, transcript or audio
+  generation (or the final combine) is running, starting another paid step,
+  re-voicing a line or saving the outline/transcript is refused with HTTP 409
+  and a `Retry-After` header. Nothing is charged for a refused request. The SDK
+  raises `APIError` with `status_code` 409; wait about 30 seconds and retry. The same 409 also means the
+  script changed since you read it: reload the project, then retry.
+- After a single line is re-voiced, the episode is re-mastered automatically at
+  no extra charge. The project's `master_pending` is `true` until the new
+  master is ready (the episode URLs keep serving the previous one);
+  `master_update_failed` turns `true` if it did not finish in time. Re-voice a
+  line or render again to retry.
+
 ## Error Handling
 
 ```python
