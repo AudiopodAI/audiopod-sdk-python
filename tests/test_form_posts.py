@@ -34,13 +34,22 @@ class _Echo(BaseHTTPRequestHandler):
         )
         query = {k: v[0] for k, v in parse_qs(urlsplit(self.path).query).items()}
         payload = json.dumps(
-            {"id": 1, "job_id": 1, "ctype": ctype, "fields": fields, "query": query}
+            {
+                "id": 1,
+                "job_id": 1,
+                "ctype": ctype,
+                "fields": fields,
+                "query": query,
+                "path": urlsplit(self.path).path,
+            }
         ).encode()
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(payload)))
         self.end_headers()
         self.wfile.write(payload)
+
+    do_GET = do_POST  # noqa: N815 (http.server API); GETs carry no body
 
     def log_message(self, *_args):
         pass
@@ -117,3 +126,31 @@ def test_async_diarize_sends_num_speakers_as_query(base_url):
     echo = asyncio.run(run())
     assert echo["fields"] == {"url": "https://example.com/a.mp3"}
     assert echo["query"] == {"num_speakers": "3"}
+
+
+def test_sync_tts_sends_engine_fields_only_when_set(base_url):
+    client = Client(api_key="ap_test", base_url=base_url, max_retries=0)
+    echo = client.voice.generate_speech(
+        voice_id=368, text="hello", engine="gemini_tts", style="warm, slow"
+    )
+    assert echo["fields"]["engine"] == "gemini_tts"
+    assert echo["fields"]["style"] == "warm, slow"
+    assert "instructions" not in echo["fields"]
+    plain = client.voice.generate_speech(voice_id=368, text="hello")
+    assert not {"engine", "style", "instructions"} & set(plain["fields"])
+
+
+def test_sync_engine_catalog_and_voice_filter(base_url):
+    client = Client(api_key="ap_test", base_url=base_url, max_retries=0)
+    assert client.voice.list_tts_engines()["path"] == "/api/v1/voice/tts-engines"
+    echo = client.voice.list_voices(engine="openai_tts")
+    assert echo["query"]["engine"] == "openai_tts"
+    assert "engine" not in client.voice.list_voices()["query"]
+
+
+def test_async_engine_catalog(base_url):
+    async def run():
+        async with AsyncClient(api_key="ap_test", base_url=base_url) as client:
+            return await client.voice.list_tts_engines()
+
+    assert asyncio.run(run())["path"] == "/api/v1/voice/tts-engines"

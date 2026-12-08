@@ -68,19 +68,36 @@ class VoiceService(BaseService):
         skip: int = 0,
         limit: int = 100,
         include_public: bool = True,
+        engine: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
-        """List available voices (both custom and public)."""
+        """List available voices (both custom and public).
+
+        Pass ``engine`` (an id from :meth:`list_tts_engines`) to keep only the
+        voices that engine can speak with.
+        """
         params = {
             "skip": skip,
             "limit": limit,
             "include_public": str(include_public).lower(),
         }
+        if engine is not None:
+            params["engine"] = engine
         if self.async_mode:
             return self._async_list_voices(params)
         return self.client.request("GET", "/api/v1/voice/voice-profiles", params=params)
 
     async def _async_list_voices(self, params: Dict) -> List[Dict[str, Any]]:
         return await self.client.request("GET", "/api/v1/voice/voice-profiles", params=params)
+
+    def list_tts_engines(self) -> Dict[str, Any]:
+        """List the text-to-speech engines available now (``default_engine`` and
+        ``engines``, each with its ``id``, ``label``, ``languages`` and ``params``)."""
+        if self.async_mode:
+            return self._async_list_tts_engines()
+        return self.client.request("GET", "/api/v1/voice/tts-engines")
+
+    async def _async_list_tts_engines(self) -> Dict[str, Any]:
+        return await self.client.request("GET", "/api/v1/voice/tts-engines")
 
     def get_voice(self, voice_id: Union[int, str]) -> Dict[str, Any]:
         """Get voice details by ID or UUID."""
@@ -217,6 +234,9 @@ class VoiceService(BaseService):
         generation_params: Optional[Dict[str, Any]] = None,
         wait_for_completion: bool = False,
         timeout: int = 300,
+        engine: Optional[str] = None,
+        style: Optional[str] = None,
+        instructions: Optional[str] = None,
     ) -> Dict[str, Any]:
         """
         Generate speech from text using a voice.
@@ -234,6 +254,13 @@ class VoiceService(BaseService):
                 - "text_normalization": bool
             wait_for_completion: If True, poll until job completes
             timeout: Max seconds to wait for completion
+            engine: Optional engine id from :meth:`list_tts_engines`
+                ("audiosonic", "gemini_tts", "openai_tts"). Omit it to use the
+                voice's own engine. A voice the engine cannot speak with is a 422.
+            style: Delivery note (at most 500 characters) for engines that list
+                a "style" param; ignored on the others.
+            instructions: Tone in your own words (at most 1,000 characters) for
+                engines that list an "instructions" param; ignored on the others.
 
         Returns:
             Job info dict with job_id, status, etc.
@@ -248,6 +275,9 @@ class VoiceService(BaseService):
             data["language"] = language
         if generation_params is not None:
             data["generation_params"] = json.dumps(generation_params)
+        for key, value in (("engine", engine), ("style", style), ("instructions", instructions)):
+            if value is not None:
+                data[key] = value
 
         if self.async_mode:
             return self._async_generate_speech(voice_id, data, wait_for_completion, timeout)
