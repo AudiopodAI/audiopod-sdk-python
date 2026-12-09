@@ -125,7 +125,7 @@ class MusicService(BaseService):
                 caption (str): Alias for prompt
                 instrumental (bool): Generate instrumental only
                 format (str): Output format ("wav", "mp3", "flac", "ogg"). Default: "flac"
-                model_version (str): "audiomusic-v2" (default) or "audiomusic-v1.5"
+                model_version (str): "audiomusic-v2" (default)
                 inference_steps (int): Diffusion steps (32-100). Default: 64
                 guidance_scale (float): CFG scale (1.0-15.0). Default: 7.0
                 shift (float): Timestep shift (1.0-5.0). Default: 3.0
