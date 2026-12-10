@@ -1,6 +1,25 @@
 # Changelog
 
-## Unreleased
+## 2.13.0 — 2026-12-09
+
+### Added — TTS engine choice (WEB-1388)
+
+- `voice.generate_speech(..., engine=, style=, instructions=)` — pick the
+  engine per request (`"audiosonic"` for AudioSonic, `"gemini_tts"` for
+  Gemini TTS, `"openai_tts"` for OpenAI TTS). Omit `engine` to use the voice's
+  own engine; a voice the engine cannot speak with is a 422. `style` (at most
+  500 characters) and `instructions` (at most 1,000 characters) apply only to
+  engines that list those params and are ignored on the others.
+- `voice.list_tts_engines()` — the engines available now (`default_engine`
+  and `engines`, each with `id`, `label`, `languages` and `params`).
+- `voice.list_voices(engine=)` — keep only the voices that engine can speak
+  with.
+
+### Changed
+
+- Music: `audiomusic-v1.5` is retired from the model docstring; use
+  `audiomusic-v2` (PLAT-4776).
+- README links the public example repos (PLAT-4047).
 
 ### Podcast episodes: stereo master and busy responses (WEB-1370)
 
