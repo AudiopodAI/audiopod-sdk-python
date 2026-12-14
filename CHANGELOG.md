@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.14.0 — 2026-12-14
 
 ### Changed — safer requests and polling (PLAT-4805)
 
