@@ -42,6 +42,7 @@ import time
 from typing import Any, Dict, List, Optional
 
 from .base import BaseService
+from .._http import poll_delay
 
 _BASE = "/api/v1/podcast"
 
@@ -516,7 +517,7 @@ class PodcastService(BaseService):
                 raise Exception(
                     f"Podcast audio generation failed: {progress.get('error_message', 'Unknown error')}"
                 )
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(progress, poll_interval))
         raise TimeoutError(f"Podcast {project_id} audio did not complete within {timeout} seconds")
 
     async def _async_wait_for_audio(self, project_id: str, timeout: int, poll_interval: int) -> Dict[str, Any]:
@@ -533,7 +534,7 @@ class PodcastService(BaseService):
                 raise Exception(
                     f"Podcast audio generation failed: {progress.get('error_message', 'Unknown error')}"
                 )
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(progress, poll_interval))
         raise TimeoutError(f"Podcast {project_id} audio did not complete within {timeout} seconds")
 
     # ---------------------------------------------------------- speaker profiles

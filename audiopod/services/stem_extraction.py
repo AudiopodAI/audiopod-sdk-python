@@ -5,6 +5,7 @@ Stem Extraction Service - Audio stem separation
 import json
 from typing import List, Optional, Dict, Any, Literal, Union
 from .base import BaseService
+from .._http import poll_delay
 from ..exceptions import ValidationError
 
 
@@ -400,7 +401,7 @@ class StemExtractionService(BaseService):
                 return job
             elif status in ["FAILED", "ERROR"]:
                 raise Exception(f"Job failed: {job.get('error_message', 'Unknown')}")
-            time.sleep(5)
+            time.sleep(poll_delay(job, 5))
         raise TimeoutError(f"Job {job_id} timed out after {timeout}s")
 
     async def _async_wait_for_stem_job(self, job_id: int, timeout: int = 900) -> Dict[str, Any]:
@@ -416,6 +417,6 @@ class StemExtractionService(BaseService):
                 return job
             elif status in ["FAILED", "ERROR"]:
                 raise Exception(f"Job failed: {job.get('error_message', 'Unknown')}")
-            await asyncio.sleep(5)
+            await asyncio.sleep(poll_delay(job, 5))
         raise TimeoutError(f"Job {job_id} timed out after {timeout}s")
 

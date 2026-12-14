@@ -18,6 +18,7 @@ from typing import Optional, Dict, Any, List, Tuple, Union
 
 from ..exceptions import AudioPodError
 from .base import BaseService
+from .._http import poll_delay
 
 _VOICE_FAILED_STATUSES = ("FAILED", "CANCELLED", "ERROR")
 
@@ -192,7 +193,7 @@ class VoiceService(BaseService):
                 return current
             if time.monotonic() >= deadline:
                 raise TimeoutError(_voice_timeout_message(voice_id, timeout, current))
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(current, poll_interval))
             current = self.client.request("GET", f"/api/v1/voice/voices/{voice_id}/status")
 
     async def _async_wait_for_voice_ready(
@@ -210,7 +211,7 @@ class VoiceService(BaseService):
                 return current
             if time.monotonic() >= deadline:
                 raise TimeoutError(_voice_timeout_message(voice_id, timeout, current))
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(current, poll_interval))
             current = await self.client.request(
                 "GET", f"/api/v1/voice/voices/{voice_id}/status"
             )
@@ -336,7 +337,7 @@ class VoiceService(BaseService):
             elif status.get("status") in ("failed", "FAILED", "error", "ERROR"):
                 raise Exception(f"Job failed: {status.get('error_message', 'Unknown error')}")
             
-            time.sleep(2)
+            time.sleep(poll_delay(status, 2))
         
         raise TimeoutError(f"Job {job_id} did not complete within {timeout} seconds")
 
@@ -354,7 +355,7 @@ class VoiceService(BaseService):
             elif status.get("status") in ("failed", "FAILED", "error", "ERROR"):
                 raise Exception(f"Job failed: {status.get('error_message', 'Unknown error')}")
 
-            await asyncio.sleep(2)
+            await asyncio.sleep(poll_delay(status, 2))
 
         raise TimeoutError(f"Job {job_id} did not complete within {timeout} seconds")
 

@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Literal, Optional, Tuple, TypedDict
 
 from ..exceptions import APIError
 from .base import BaseService
+from .._http import poll_delay
 
 _BASE = "/api/v1/audiobook"
 
@@ -648,7 +649,7 @@ class AudiobookService(BaseService):
             status = self.auto_direction_status(project_id, job_id)
             if self._direction_finished(status):
                 return status
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(status, poll_interval))
         raise TimeoutError(
             f"Auto direction for project {project_id} (job {job_id}) did not "
             f"finish within {timeout}s; last status: {status.get('status')!r}"
@@ -671,7 +672,7 @@ class AudiobookService(BaseService):
             status = await self.auto_direction_status(project_id, job_id)
             if self._direction_finished(status):
                 return status
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(status, poll_interval))
         raise TimeoutError(
             f"Auto direction for project {project_id} (job {job_id}) did not "
             f"finish within {timeout}s; last status: {status.get('status')!r}"
@@ -830,7 +831,7 @@ class AudiobookService(BaseService):
             total = p.get("total_chapters", 0)
             if total and p.get("completed_chapters", 0) + p.get("failed_chapters", 0) >= total:
                 return p
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(p, poll_interval))
         raise TimeoutError(f"Narration for {project_id} did not finish within {timeout}s")
 
     async def _async_wait_for_narration(self, project_id: str, timeout: int, poll_interval: int) -> Dict[str, Any]:
@@ -842,7 +843,7 @@ class AudiobookService(BaseService):
             total = p.get("total_chapters", 0)
             if total and p.get("completed_chapters", 0) + p.get("failed_chapters", 0) >= total:
                 return p
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(p, poll_interval))
         raise TimeoutError(f"Narration for {project_id} did not finish within {timeout}s")
 
     # -------------------------------------------------------------------- export
@@ -911,7 +912,7 @@ class AudiobookService(BaseService):
                 return s
             if status in ("FAILED", "ERROR"):
                 raise Exception(f"Export {job_id} failed: {s.get('error') or s}")
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(s, poll_interval))
         raise TimeoutError(f"Export {job_id} did not finish within {timeout}s")
 
     async def _async_wait_for_export(self, project_id: str, job_id: int, timeout: int, poll_interval: int) -> Dict[str, Any]:
@@ -925,7 +926,7 @@ class AudiobookService(BaseService):
                 return s
             if status in ("FAILED", "ERROR"):
                 raise Exception(f"Export {job_id} failed: {s.get('error') or s}")
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(s, poll_interval))
         raise TimeoutError(f"Export {job_id} did not finish within {timeout}s")
 
     def download(self, project_id: str, job_id: int) -> Dict[str, Any]:
@@ -1037,7 +1038,7 @@ class AudiobookService(BaseService):
             project = self.client.request("GET", f"{_BASE}/projects/{project_id}")
             if self._parse_finished(project_id, project):
                 return project
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(project, poll_interval))
         raise TimeoutError(self._parse_timeout_message(project_id, project, timeout))
 
     async def _async_wait_for_parse(self, project_id: str, timeout: int, poll_interval: int) -> Dict[str, Any]:
@@ -1049,7 +1050,7 @@ class AudiobookService(BaseService):
             project = await self.client.request("GET", f"{_BASE}/projects/{project_id}")
             if self._parse_finished(project_id, project):
                 return project
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(project, poll_interval))
         raise TimeoutError(self._parse_timeout_message(project_id, project, timeout))
 
     @staticmethod

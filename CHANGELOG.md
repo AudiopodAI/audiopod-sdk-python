@@ -1,5 +1,39 @@
 # Changelog
 
+## 2.14.0 — 2026-12-14
+
+### Changed — safer requests and polling (PLAT-4805)
+
+- Separate timeouts: `connect_timeout` (new, default 10 s) for opening the
+  connection and `timeout` (default 30 s) for waiting on the response.
+- Every POST now carries an `Idempotency-Key` header (a UUID4 per call, reused
+  on that call's retries). Music submits (`generate`, `instrumental`, `song`,
+  `rap`, `simple`, `cover`, `reference`, `extract_stem`, `compose`,
+  `record_score`, `generate_v3`, `revise_score`) take `idempotency_key=` to
+  pass your own, so a retry after a lost response returns the original job
+  instead of charging for a second one.
+- Retries: connection errors, timeouts and 502/503/504 are retried at most
+  twice (about 1 s, then 3 s, with jitter). GETs always; POSTs only on routes
+  that dedupe on the key (music today). A 4xx is never retried; 429 keeps
+  honouring `Retry-After` (sync client). Previously the sync client retried
+  every POST, including after a read timeout, which could start a second job.
+  `max_retries=0` turns retries off.
+- Wait helpers sleep the server's `poll_after_seconds` when the status response
+  has it, else the old interval; the music waits keep polling through a
+  network blip or 502/503/504 instead of failing.
+
+### Fixed
+
+- `speaker.diarize/extract(wait_for_completion=True)` polled
+  `/api/v1/jobs/{id}`, which the API does not serve; it now polls
+  `/api/v1/speaker/jobs/{id}` (PLAT-4692).
+
+### Deprecated
+
+- `client.translation` and `client.video` called routes the API does not serve
+  (`/api/v1/translation`, `/api/v2/video`), so every call 404ed. Their methods
+  now raise `AudioPodError` saying so.
+
 ## 2.13.0 — 2026-12-09
 
 ### Added — TTS engine choice (WEB-1388)

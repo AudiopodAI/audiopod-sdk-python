@@ -11,6 +11,7 @@ API Routes:
 
 from typing import Optional, Dict, Any, List, TYPE_CHECKING
 from .base import BaseService
+from .._http import poll_delay
 from ..exceptions import ValidationError
 
 if TYPE_CHECKING:
@@ -189,7 +190,7 @@ class TranscriptionService(BaseService):
             elif status in ("FAILED", "ERROR", "CANCELLED"):
                 raise Exception(f"Transcription failed: {job.get('error_message', 'Unknown error')}")
 
-            time.sleep(3)
+            time.sleep(poll_delay(job, 3))
 
         raise TimeoutError(f"Transcription {job_id} did not complete within {timeout} seconds")
 
@@ -208,7 +209,7 @@ class TranscriptionService(BaseService):
             elif status in ("FAILED", "ERROR", "CANCELLED"):
                 raise Exception(f"Transcription failed: {job.get('error_message', 'Unknown error')}")
 
-            await asyncio.sleep(3)
+            await asyncio.sleep(poll_delay(job, 3))
 
         raise TimeoutError(f"Transcription {job_id} did not complete within {timeout} seconds")
 

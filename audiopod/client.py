@@ -2,8 +2,11 @@
 AudioPod API Client
 """
 
+import asyncio
 import os
 import logging
+import time
+import uuid
 from typing import Optional, Dict, Any
 from urllib.parse import urlencode, urljoin
 
@@ -12,6 +15,7 @@ import aiohttp
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
+from ._http import CONNECT_TIMEOUT, RETRY_STATUSES, retry_count, retry_delay, rewind_files
 from .config import ClientConfig
 from .exceptions import AuthenticationError, APIError, RateLimitError, InsufficientBalanceError
 from .services import (
@@ -94,6 +98,7 @@ class BaseClient:
         max_retries: int = 3,
         verify_ssl: bool = True,
         debug: bool = False,
+        connect_timeout: float = CONNECT_TIMEOUT,
     ):
         """
         Initialize the AudioPod API client.
@@ -101,10 +106,13 @@ class BaseClient:
         Args:
             api_key: Your AudioPod API key. If None, reads from AUDIOPOD_API_KEY env var.
             base_url: API base URL. Defaults to https://api.audiopod.ai
-            timeout: Request timeout in seconds.
-            max_retries: Maximum retries for failed requests.
+            timeout: Read timeout in seconds (how long to wait for a response).
+            max_retries: Maximum retries for failed requests. Connection errors,
+                timeouts and 502/503/504 are retried at most twice: GETs always,
+                POSTs only on routes that dedupe on their Idempotency-Key.
             verify_ssl: Whether to verify SSL certificates.
             debug: Enable debug logging.
+            connect_timeout: Seconds to wait for the connection to open.
         """
         if debug:
             # Security audit F8: scope debug logging to the "audiopod" logger
@@ -131,6 +139,7 @@ class BaseClient:
         self.config = ClientConfig(
             base_url=base_url or "https://api.audiopod.ai",
             timeout=timeout,
+            connect_timeout=connect_timeout,
             max_retries=max_retries,
             verify_ssl=verify_ssl,
             debug=debug,
@@ -199,10 +208,16 @@ class Client(BaseClient):
         super().__init__(**kwargs)
 
         self.session = requests.Session()
+        # Only 429 (never processed, honours Retry-After) is retried here;
+        # network errors and 502/503/504 are retried in request(), which knows
+        # whether a POST is safe to send twice (PLAT-4805).
         retry_strategy = Retry(
             total=self.config.max_retries,
-            status_forcelist=[429, 500, 502, 503, 504],
-            allowed_methods=["HEAD", "GET", "OPTIONS", "POST", "DELETE"],
+            connect=0,
+            read=False,
+            other=0,
+            status_forcelist=[429],
+            allowed_methods=None,
             backoff_factor=1,
         )
         adapter = HTTPAdapter(max_retries=retry_strategy)
@@ -242,6 +257,11 @@ class Client(BaseClient):
         if headers:
             request_headers.update(headers)
 
+        if method.upper() == "POST":
+            # One key per logical call, reused on every retry, so the server
+            # can return the original job instead of starting a second one.
+            request_headers.setdefault("Idempotency-Key", str(uuid.uuid4()))
+
         if files or (data is not None and json_data is None):
             # Form posts (multipart or urlencoded): let requests set the
             # Content-Type. The JSON default would make the server ignore
@@ -249,18 +269,31 @@ class Client(BaseClient):
             # fields this way).
             request_headers.pop("Content-Type", None)
 
-        response = self.session.request(
-            method=method,
-            url=url,
-            headers=request_headers,
-            data=data,
-            json=json_data,
-            files=files,
-            params=params,
-            timeout=self.config.timeout,
-            verify=self.config.verify_ssl,
-        )
-        return self._handle_response(response)
+        retries = retry_count(method, endpoint, self.config.max_retries)
+        for attempt in range(retries + 1):
+            if attempt:
+                rewind_files(files)
+                time.sleep(retry_delay(attempt))
+            try:
+                response = self.session.request(
+                    method=method,
+                    url=url,
+                    headers=request_headers,
+                    data=data,
+                    json=json_data,
+                    files=files,
+                    params=params,
+                    timeout=(self.config.connect_timeout, self.config.timeout),
+                    verify=self.config.verify_ssl,
+                )
+            except (requests.ConnectionError, requests.Timeout):
+                if attempt < retries:
+                    continue
+                raise
+            if response.status_code in RETRY_STATUSES and attempt < retries:
+                continue
+            return self._handle_response(response)
+        raise AssertionError("unreachable")
 
     def get_user_info(self) -> Dict[str, Any]:
         """Get current user information."""
@@ -319,7 +352,11 @@ class AsyncClient(BaseClient):
     @property
     def session(self) -> aiohttp.ClientSession:
         if self._session is None or self._session.closed:
-            timeout = aiohttp.ClientTimeout(total=self.config.timeout)
+            timeout = aiohttp.ClientTimeout(
+                total=None,
+                sock_connect=self.config.connect_timeout,
+                sock_read=self.config.timeout,
+            )
             connector = aiohttp.TCPConnector(ssl=self.config.verify_ssl)
             self._session = aiohttp.ClientSession(
                 timeout=timeout, connector=connector, headers=self._get_headers()
@@ -338,7 +375,39 @@ class AsyncClient(BaseClient):
     ) -> Dict[str, Any]:
         """Make async API request."""
         url = urljoin(self.config.base_url, endpoint)
+        if method.upper() == "POST":
+            # Same key on every retry: see Client.request.
+            headers = {"Idempotency-Key": str(uuid.uuid4()), **(headers or {})}
 
+        retries = retry_count(method, endpoint, self.config.max_retries)
+        for attempt in range(retries + 1):
+            if attempt:
+                rewind_files(files)
+                await asyncio.sleep(retry_delay(attempt))
+            try:
+                async with self._send(
+                    method, url, data, json_data, files, params, headers
+                ) as response:
+                    if response.status in RETRY_STATUSES and attempt < retries:
+                        continue
+                    return await self._handle_async_response(response)
+            except (aiohttp.ClientConnectionError, asyncio.TimeoutError):
+                if attempt < retries:
+                    continue
+                raise
+        raise AssertionError("unreachable")
+
+    def _send(
+        self,
+        method: str,
+        url: str,
+        data: Optional[Dict[str, Any]],
+        json_data: Optional[Dict[str, Any]],
+        files: Optional[Dict[str, Any]],
+        params: Optional[Dict[str, Any]],
+        headers: Optional[Dict[str, str]],
+    ) -> Any:
+        """One request; the multipart body is rebuilt so a retry resends it."""
         if files:
             # aiohttp has no requests-style ``files=``; build a multipart body via
             # FormData. The session default header is Content-Type: application/json,
@@ -361,14 +430,13 @@ class AsyncClient(BaseClient):
                 else:
                     form.add_field(field, spec)
             payload = form()
-            async with self.session.request(
+            return self.session.request(
                 method=method,
                 url=url,
                 data=payload,
                 params=params,
                 headers={**(headers or {}), "Content-Type": payload.content_type},
-            ) as response:
-                return await self._handle_async_response(response)
+            )
 
         if data is not None and json_data is None:
             # A form post without files: urlencode it and override the
@@ -380,7 +448,7 @@ class AsyncClient(BaseClient):
                 if value is not None
                 for item in (value if isinstance(value, (list, tuple)) else [value])
             ]
-            async with self.session.request(
+            return self.session.request(
                 method=method,
                 url=url,
                 data=urlencode(form_fields),
@@ -389,18 +457,16 @@ class AsyncClient(BaseClient):
                     **(headers or {}),
                     "Content-Type": "application/x-www-form-urlencoded",
                 },
-            ) as response:
-                return await self._handle_async_response(response)
+            )
 
-        async with self.session.request(
+        return self.session.request(
             method=method,
             url=url,
             json=json_data,
             data=data,
             params=params,
             headers=headers,
-        ) as response:
-            return await self._handle_async_response(response)
+        )
 
     async def _handle_async_response(self, response: aiohttp.ClientResponse) -> Dict[str, Any]:
         if response.status == 204:

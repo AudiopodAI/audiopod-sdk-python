@@ -283,9 +283,6 @@ speakers = client.speaker.diarize(audio_file="interview.wav", wait_for_completio
 # Noise reduction
 clean = client.denoiser.denoise(audio_file="noisy.mp3", mode="studio", wait_for_completion=True)
 
-# Translate / dub speech into another language
-dubbed = client.translation.translate(audio_file="clip.mp3", target_language="es")
-
 # Audiobook production (manuscript → ACX-ready export)
 project = client.audiobook.create_project(title="My Book", author="J. Doe")
 ```

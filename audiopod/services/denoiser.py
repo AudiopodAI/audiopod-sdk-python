@@ -10,6 +10,7 @@ API Routes:
 
 from typing import Optional, Dict, Any, List
 from .base import BaseService
+from .._http import poll_delay
 
 
 class DenoiserService(BaseService):
@@ -119,7 +120,7 @@ class DenoiserService(BaseService):
             elif status in ("FAILED", "ERROR"):
                 raise Exception(f"Denoising failed: {job.get('error_message', 'Unknown error')}")
 
-            time.sleep(3)
+            time.sleep(poll_delay(job, 3))
 
         raise TimeoutError(f"Denoising {job_id} did not complete within {timeout} seconds")
 
@@ -138,7 +139,7 @@ class DenoiserService(BaseService):
             elif status in ("FAILED", "ERROR"):
                 raise Exception(f"Denoising failed: {job.get('error_message', 'Unknown error')}")
 
-            await asyncio.sleep(3)
+            await asyncio.sleep(poll_delay(job, 3))
 
         raise TimeoutError(f"Denoising {job_id} did not complete within {timeout} seconds")
 
