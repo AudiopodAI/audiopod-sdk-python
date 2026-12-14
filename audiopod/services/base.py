@@ -5,6 +5,8 @@ Base Service Class
 import time
 from typing import Any, Dict, Optional, Tuple, BinaryIO
 
+from .._http import is_transient, poll_delay
+
 
 class BaseService:
     """Base class for all services"""
@@ -30,11 +32,20 @@ class BaseService:
     def _wait_for_completion(
         self, job_id: int, timeout: int = 900, poll_interval: int = 5
     ) -> Dict[str, Any]:
-        """Wait for job completion."""
-        start_time = time.time()
+        """Poll this service's ``get_job`` until the job finishes.
 
-        while time.time() - start_time < timeout:
-            response = self.client.request("GET", f"/api/v1/jobs/{job_id}")
+        It used to poll ``/api/v1/jobs/{id}``, which the API does not serve
+        (PLAT-4692). A network blip or 502/503/504 on one poll is retried.
+        """
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                response = self.get_job(job_id)  # type: ignore[attr-defined]
+            except Exception as exc:
+                if not is_transient(exc):
+                    raise
+                time.sleep(poll_interval)
+                continue
 
             status = response.get("status", "").upper()
             if status == "COMPLETED":
@@ -42,20 +53,25 @@ class BaseService:
             elif status in ["FAILED", "ERROR"]:
                 raise Exception(f"Job failed: {response.get('error_message', 'Unknown error')}")
 
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(response, poll_interval))
 
         raise TimeoutError(f"Job {job_id} did not complete within {timeout} seconds")
 
     async def _async_wait_for_completion(
         self, job_id: int, timeout: int = 900, poll_interval: int = 5
     ) -> Dict[str, Any]:
-        """Async wait for job completion."""
+        """Async :meth:`_wait_for_completion`."""
         import asyncio
 
-        start_time = time.time()
-
-        while time.time() - start_time < timeout:
-            response = await self.client.request("GET", f"/api/v1/jobs/{job_id}")
+        deadline = time.monotonic() + timeout
+        while time.monotonic() < deadline:
+            try:
+                response = await self.get_job(job_id)  # type: ignore[attr-defined]
+            except Exception as exc:
+                if not is_transient(exc):
+                    raise
+                await asyncio.sleep(poll_interval)
+                continue
 
             status = response.get("status", "").upper()
             if status == "COMPLETED":
@@ -63,7 +79,6 @@ class BaseService:
             elif status in ["FAILED", "ERROR"]:
                 raise Exception(f"Job failed: {response.get('error_message', 'Unknown error')}")
 
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(response, poll_interval))
 
         raise TimeoutError(f"Job {job_id} did not complete within {timeout} seconds")
-

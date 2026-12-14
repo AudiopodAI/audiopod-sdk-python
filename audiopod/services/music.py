@@ -32,6 +32,7 @@ Score-first music (AudioMusic v3) - the song is written as an editable score
 import time
 from typing import Optional, Dict, Any, List, Literal
 from .base import BaseService
+from .._http import is_transient, poll_delay
 from ..exceptions import AudioPodError, ValidationError
 
 
@@ -85,6 +86,18 @@ def _created_job_id(response: Dict[str, Any]) -> Any:
     )
 
 
+def _idempotency_headers(idempotency_key: Optional[str]) -> Optional[Dict[str, str]]:
+    """The caller's ``Idempotency-Key``; None lets the client generate one."""
+    if idempotency_key is None:
+        return None
+    key = idempotency_key.strip()
+    if not key or len(key) > MAX_IDEMPOTENCY_KEY_CHARS:
+        raise ValidationError(
+            f"idempotency_key must be 1-{MAX_IDEMPOTENCY_KEY_CHARS} characters."
+        )
+    return {"Idempotency-Key": key}
+
+
 class MusicService(BaseService):
     """Service for AI music generation using AudioMusic V2."""
 
@@ -97,6 +110,7 @@ class MusicService(BaseService):
         genre_preset: Optional[str] = None,
         display_name: Optional[str] = None,
         quality: Optional[MusicQuality] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 600,
         **kwargs,
@@ -119,6 +133,10 @@ class MusicService(BaseService):
             quality: Deprecated and no longer needed. Every plan now gets the
                 highest-quality music model at the standard rate. Still accepted
                 for compatibility; only sent when you pass it explicitly.
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Wait for completion
             timeout: Max wait time in seconds
             **kwargs: AudioMusic V2 advanced parameters:
@@ -176,9 +194,13 @@ class MusicService(BaseService):
         endpoint = f"/api/v1/music/{task}"
 
         if self.async_mode:
-            return self._async_generate(endpoint, data, wait_for_completion, timeout)
+            return self._async_generate(
+                endpoint, data, wait_for_completion, timeout, _idempotency_headers(idempotency_key)
+            )
 
-        response = self.client.request("POST", endpoint, json_data=data)
+        response = self.client.request(
+            "POST", endpoint, json_data=data, headers=_idempotency_headers(idempotency_key)
+        )
 
         if wait_for_completion:
             job_id = _created_job_id(response)
@@ -186,9 +208,14 @@ class MusicService(BaseService):
         return response
 
     async def _async_generate(
-        self, endpoint: str, data: Dict, wait_for_completion: bool, timeout: int
+        self,
+        endpoint: str,
+        data: Dict,
+        wait_for_completion: bool,
+        timeout: int,
+        headers: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
-        response = await self.client.request("POST", endpoint, json_data=data)
+        response = await self.client.request("POST", endpoint, json_data=data, headers=headers)
         if wait_for_completion:
             job_id = _created_job_id(response)
             return await self._async_wait_for_music(job_id, timeout)
@@ -267,6 +294,7 @@ class MusicService(BaseService):
         duration: int = -1,
         format: str = "flac",
         quality: Optional[MusicQuality] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 600,
     ) -> Dict[str, Any]:
@@ -284,6 +312,10 @@ class MusicService(BaseService):
             quality: Deprecated and no longer needed. Every plan now gets the
                 highest-quality music model at the standard rate. Still accepted
                 for compatibility; only sent when you pass it explicitly.
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Wait for completion
             timeout: Max wait time in seconds
 
@@ -305,9 +337,13 @@ class MusicService(BaseService):
         endpoint = "/api/v1/music/simple"
 
         if self.async_mode:
-            return self._async_generate(endpoint, data, wait_for_completion, timeout)
+            return self._async_generate(
+                endpoint, data, wait_for_completion, timeout, _idempotency_headers(idempotency_key)
+            )
 
-        response = self.client.request("POST", endpoint, json_data=data)
+        response = self.client.request(
+            "POST", endpoint, json_data=data, headers=_idempotency_headers(idempotency_key)
+        )
         if wait_for_completion:
             job_id = _created_job_id(response)
             return self._wait_for_music(job_id, timeout)
@@ -323,6 +359,7 @@ class MusicService(BaseService):
         duration: int = -1,
         format: str = "flac",
         quality: Optional[MusicQuality] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 600,
     ) -> Dict[str, Any]:
@@ -341,6 +378,10 @@ class MusicService(BaseService):
             quality: Deprecated and no longer needed. Every plan now gets the
                 highest-quality music model at the standard rate. Still accepted
                 for compatibility; only sent when you pass it explicitly.
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Wait for completion
             timeout: Max wait time in seconds
 
@@ -364,9 +405,13 @@ class MusicService(BaseService):
         endpoint = "/api/v1/music/cover"
 
         if self.async_mode:
-            return self._async_generate(endpoint, data, wait_for_completion, timeout)
+            return self._async_generate(
+                endpoint, data, wait_for_completion, timeout, _idempotency_headers(idempotency_key)
+            )
 
-        response = self.client.request("POST", endpoint, json_data=data)
+        response = self.client.request(
+            "POST", endpoint, json_data=data, headers=_idempotency_headers(idempotency_key)
+        )
         if wait_for_completion:
             job_id = _created_job_id(response)
             return self._wait_for_music(job_id, timeout)
@@ -382,6 +427,7 @@ class MusicService(BaseService):
         duration: int = -1,
         format: str = "flac",
         quality: Optional[MusicQuality] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 600,
     ) -> Dict[str, Any]:
@@ -400,6 +446,10 @@ class MusicService(BaseService):
             quality: Deprecated and no longer needed. Every plan now gets the
                 highest-quality music model at the standard rate. Still accepted
                 for compatibility; only sent when you pass it explicitly.
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Wait for completion
             timeout: Max wait time in seconds
 
@@ -423,9 +473,13 @@ class MusicService(BaseService):
         endpoint = "/api/v1/music/reference"
 
         if self.async_mode:
-            return self._async_generate(endpoint, data, wait_for_completion, timeout)
+            return self._async_generate(
+                endpoint, data, wait_for_completion, timeout, _idempotency_headers(idempotency_key)
+            )
 
-        response = self.client.request("POST", endpoint, json_data=data)
+        response = self.client.request(
+            "POST", endpoint, json_data=data, headers=_idempotency_headers(idempotency_key)
+        )
         if wait_for_completion:
             job_id = _created_job_id(response)
             return self._wait_for_music(job_id, timeout)
@@ -466,6 +520,7 @@ class MusicService(BaseService):
         src_audio_url: str,
         track_name: str,
         display_name: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 600,
     ) -> Dict[str, Any]:
@@ -479,6 +534,10 @@ class MusicService(BaseService):
             src_audio_url: URL of audio to extract stem from (required)
             track_name: Name of the track/instrument to extract (required)
             display_name: Custom name for the job
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Wait for completion
             timeout: Max wait time in seconds
 
@@ -495,9 +554,13 @@ class MusicService(BaseService):
         endpoint = "/api/v1/music/extract-stem"
 
         if self.async_mode:
-            return self._async_generate(endpoint, data, wait_for_completion, timeout)
+            return self._async_generate(
+                endpoint, data, wait_for_completion, timeout, _idempotency_headers(idempotency_key)
+            )
 
-        response = self.client.request("POST", endpoint, json_data=data)
+        response = self.client.request(
+            "POST", endpoint, json_data=data, headers=_idempotency_headers(idempotency_key)
+        )
         if wait_for_completion:
             job_id = _created_job_id(response)
             return self._wait_for_music(job_id, timeout)
@@ -581,6 +644,7 @@ class MusicService(BaseService):
         display_name: Optional[str] = None,
         target_seconds: Optional[int] = None,
         language: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 900,
         poll_interval: int = 5,
@@ -612,6 +676,10 @@ class MusicService(BaseService):
             language: With ``description``: ISO 639-1 code to write the lyrics
                 in (e.g. ``"en"``, ``"hi"``). Defaults to the description's
                 language, else English.
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Poll until the score is ready.
             timeout: Max seconds to wait when ``wait_for_completion``.
             poll_interval: Seconds between polls.
@@ -657,7 +725,14 @@ class MusicService(BaseService):
                 "language": language,
             }
         )
-        return self._v3_submit("/plan", data, wait_for_completion, timeout, poll_interval)
+        return self._v3_submit(
+            "/plan",
+            data,
+            wait_for_completion,
+            timeout,
+            poll_interval,
+            headers=_idempotency_headers(idempotency_key),
+        )
 
     def revise_score(
         self,
@@ -738,14 +813,7 @@ class MusicService(BaseService):
                     f'bars must be {{"start": int, "end": int}} with 1 <= start <= end <= {MAX_BAR}.'
                 )
             bars = {"start": start, "end": end}
-        headers = None
-        if idempotency_key is not None:
-            key = idempotency_key.strip()
-            if not key or len(key) > MAX_IDEMPOTENCY_KEY_CHARS:
-                raise ValidationError(
-                    f"idempotency_key must be 1-{MAX_IDEMPOTENCY_KEY_CHARS} characters."
-                )
-            headers = {"Idempotency-Key": key}
+        headers = _idempotency_headers(idempotency_key)
         data = _drop_none(
             {
                 "source_job_id": source_job_id,
@@ -771,6 +839,7 @@ class MusicService(BaseService):
         cfg_scale: Optional[float] = None,
         display_name: Optional[str] = None,
         allow_tempo_change: Optional[bool] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 900,
         poll_interval: int = 5,
@@ -800,6 +869,10 @@ class MusicService(BaseService):
             display_name: Your own name for the track.
             allow_tempo_change: Permit the score to change the source's tempo
                 (off by default on the server).
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Poll until the recording is ready.
             timeout: Max seconds to wait when ``wait_for_completion``.
             poll_interval: Seconds between polls.
@@ -822,13 +895,16 @@ class MusicService(BaseService):
                 "allow_tempo_change": allow_tempo_change,
             }
         )
+        headers = _idempotency_headers(idempotency_key)
         if abc is None:
             if self.async_mode:
                 return self._async_record_source_score(
-                    data, wait_for_completion, timeout, poll_interval
+                    data, wait_for_completion, timeout, poll_interval, headers
                 )
             data["abc"] = _score_abc(self.get_score(source_job_id), source_job_id)
-        return self._v3_submit("/edit", data, wait_for_completion, timeout, poll_interval)
+        return self._v3_submit(
+            "/edit", data, wait_for_completion, timeout, poll_interval, headers=headers
+        )
 
     async def _async_record_source_score(
         self,
@@ -836,11 +912,12 @@ class MusicService(BaseService):
         wait_for_completion: bool,
         timeout: int,
         poll_interval: int,
+        headers: Optional[Dict[str, str]] = None,
     ) -> Dict[str, Any]:
         source_job_id = data["source_job_id"]
         data["abc"] = _score_abc(await self.get_score(source_job_id), source_job_id)
         return await self._async_v3_submit(
-            f"{V3_PREFIX}/edit", data, wait_for_completion, timeout, poll_interval
+            f"{V3_PREFIX}/edit", data, wait_for_completion, timeout, poll_interval, headers
         )
 
     def generate_v3(
@@ -852,6 +929,7 @@ class MusicService(BaseService):
         seed: Optional[int] = None,
         cfg_scale: Optional[float] = None,
         display_name: Optional[str] = None,
+        idempotency_key: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 900,
         poll_interval: int = 5,
@@ -870,6 +948,10 @@ class MusicService(BaseService):
             seed: Optional seed.
             cfg_scale: How literally to follow ``style`` (1.0-10.0).
             display_name: Your own name for the track.
+            idempotency_key: Sent as the ``Idempotency-Key`` header (max 200
+                characters). Omit it and the SDK generates one per call; a
+                retry of the same call reuses it, so it never starts (or
+                charges for) a second job.
             wait_for_completion: Poll until the song is ready.
             timeout: Max seconds to wait when ``wait_for_completion``.
             poll_interval: Seconds between polls.
@@ -888,7 +970,14 @@ class MusicService(BaseService):
                 "display_name": display_name,
             }
         )
-        return self._v3_submit("/generate", data, wait_for_completion, timeout, poll_interval)
+        return self._v3_submit(
+            "/generate",
+            data,
+            wait_for_completion,
+            timeout,
+            poll_interval,
+            headers=_idempotency_headers(idempotency_key),
+        )
 
     def get_v3_job(self, job_id: int) -> Dict[str, Any]:
         """One v3 job: status, audio, score, diagnostics, billing."""
@@ -934,12 +1023,17 @@ class MusicService(BaseService):
             return self._async_wait_for_v3_job(job_id, timeout, poll_interval)
         deadline = time.monotonic() + timeout
         while True:
-            job = self.get_v3_job(job_id)
-            if _v3_finished(job):
+            try:
+                job = self.get_v3_job(job_id)
+            except Exception as exc:  # a lost poll is not a failed job
+                if not is_transient(exc):
+                    raise
+                job = {}
+            if job and _v3_finished(job):
                 return job
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Music job {job_id} did not complete within {timeout} seconds")
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(job, poll_interval))
 
     async def _async_wait_for_v3_job(
         self, job_id: int, timeout: int, poll_interval: int
@@ -948,12 +1042,17 @@ class MusicService(BaseService):
 
         deadline = time.monotonic() + timeout
         while True:
-            job = await self.get_v3_job(job_id)
-            if _v3_finished(job):
+            try:
+                job = await self.get_v3_job(job_id)
+            except Exception as exc:  # a lost poll is not a failed job
+                if not is_transient(exc):
+                    raise
+                job = {}
+            if job and _v3_finished(job):
                 return job
             if time.monotonic() >= deadline:
                 raise TimeoutError(f"Music job {job_id} did not complete within {timeout} seconds")
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(job, poll_interval))
 
     def _v3_submit(
         self,
@@ -996,40 +1095,11 @@ class MusicService(BaseService):
 
     def _wait_for_music(self, job_id: int, timeout: int) -> Dict[str, Any]:
         """Wait for music generation job completion."""
-        import time
-        start_time = time.time()
-
-        while time.time() - start_time < timeout:
-            job = self.get_job(job_id)
-            status = job.get("status", "").upper()
-
-            if status == "COMPLETED":
-                return job
-            elif status in ("FAILED", "ERROR"):
-                raise Exception(f"Music generation failed: {job.get('error_message', 'Unknown error')}")
-
-            time.sleep(5)
-
-        raise TimeoutError(f"Music generation {job_id} did not complete within {timeout} seconds")
+        return self._wait_for_completion(job_id, timeout)
 
     async def _async_wait_for_music(self, job_id: int, timeout: int) -> Dict[str, Any]:
         """Async wait for music generation job completion."""
-        import asyncio
-        import time
-        start_time = time.time()
-
-        while time.time() - start_time < timeout:
-            job = await self.get_job(job_id)
-            status = job.get("status", "").upper()
-
-            if status == "COMPLETED":
-                return job
-            elif status in ("FAILED", "ERROR"):
-                raise Exception(f"Music generation failed: {job.get('error_message', 'Unknown error')}")
-
-            await asyncio.sleep(5)
-
-        raise TimeoutError(f"Music generation {job_id} did not complete within {timeout} seconds")
+        return await self._async_wait_for_completion(job_id, timeout)
 
 
 def _v3_finished(job: Dict[str, Any]) -> bool:

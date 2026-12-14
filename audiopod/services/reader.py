@@ -17,6 +17,7 @@ import time
 from typing import Any, Dict, Optional
 
 from .base import BaseService
+from .._http import poll_delay
 
 _BASE = "/api/v1/reader"
 
@@ -183,7 +184,7 @@ class ReaderService(BaseService):
                 return job
             if status in _FAILED_STATUSES:
                 raise Exception(f"Reader job failed: {job.get('error', 'Unknown error')}")
-            time.sleep(poll_interval)
+            time.sleep(poll_delay(job, poll_interval))
         raise TimeoutError(f"Reader job {job_id} did not complete within {timeout} seconds")
 
     async def _async_wait_for_reader(self, job_id: int, timeout: int, poll_interval: int) -> Dict[str, Any]:
@@ -198,5 +199,5 @@ class ReaderService(BaseService):
                 return job
             if status in _FAILED_STATUSES:
                 raise Exception(f"Reader job failed: {job.get('error', 'Unknown error')}")
-            await asyncio.sleep(poll_interval)
+            await asyncio.sleep(poll_delay(job, poll_interval))
         raise TimeoutError(f"Reader job {job_id} did not complete within {timeout} seconds")
