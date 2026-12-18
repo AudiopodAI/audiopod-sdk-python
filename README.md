@@ -24,7 +24,7 @@ print(job["id"], job["status"])
 | Audio to MIDI | `client.midi.convert(...)` | [MIDI](https://docs.audiopod.ai/quickstarts/audio-to-midi) |
 | Music generation | `client.music.generate(...)` | [music](https://docs.audiopod.ai/quickstarts/music) |
 | Noise reduction | `client.denoiser.denoise(...)` | [noise reduction](https://docs.audiopod.ai/quickstarts/noise-reduction) |
-| Speaker separation | `client.speaker.diarize(...)` | [speakers](https://docs.audiopod.ai/api-reference/speaker-separation) |
+| Speaker separation (one audio file per speaker) | `client.speaker.extract(...)` | [speakers](https://docs.audiopod.ai/api-reference/speaker-separation) |
 
 **Billing:** API-key requests are paid from a prepaid USD **API wallet** first
 and, when it can't cover a job, from your account's plan or pay-as-you-go
@@ -274,12 +274,27 @@ print(result["transcript"])
 Premium-accuracy transcription and real-time streaming are also supported —
 see [Speech-to-Text](https://docs.audiopod.ai/api-reference/speech-to-text).
 
+## Speaker Separation
+
+```python
+# One audio file per speaker. num_speakers is optional: leave it out to detect
+# the count, or pass min_speakers / max_speakers if you only know a range.
+job = client.speaker.extract(
+    audio_file="interview.wav",
+    num_speakers=2,
+    overlap_mode="separate",  # or "duplicate" / "exclusive": what to do with crosstalk
+    wait_for_completion=True,
+)
+for speaker in job["result"]["speakers"]:
+    print(speaker["label"], speaker["download_url"])
+
+# Who spoke when, without audio files
+timeline = client.speaker.diarize(audio_file="interview.wav", num_speakers=2, wait_for_completion=True)
+```
+
 ## Other Audio Services
 
 ```python
-# Speaker separation / diarization
-speakers = client.speaker.diarize(audio_file="interview.wav", wait_for_completion=True)
-
 # Noise reduction
 clean = client.denoiser.denoise(audio_file="noisy.mp3", mode="studio", wait_for_completion=True)
 

@@ -51,7 +51,9 @@ class BaseService:
             if status == "COMPLETED":
                 return response
             elif status in ["FAILED", "ERROR"]:
-                raise Exception(f"Job failed: {response.get('error_message', 'Unknown error')}")
+                # Speaker jobs carry the reason in ``error``, the others in ``error_message``.
+                reason = response.get("error_message") or response.get("error") or "Unknown error"
+                raise Exception(f"Job failed: {reason}")
 
             time.sleep(poll_delay(response, poll_interval))
 
@@ -77,7 +79,9 @@ class BaseService:
             if status == "COMPLETED":
                 return response
             elif status in ["FAILED", "ERROR"]:
-                raise Exception(f"Job failed: {response.get('error_message', 'Unknown error')}")
+                # Speaker jobs carry the reason in ``error``, the others in ``error_message``.
+                reason = response.get("error_message") or response.get("error") or "Unknown error"
+                raise Exception(f"Job failed: {reason}")
 
             await asyncio.sleep(poll_delay(response, poll_interval))
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 2.15.0 — 2026-12-18
+
+### Added — speaker count and crosstalk on speaker extraction (PLAT-4799)
+
+- `speaker.extract(..., num_speakers=, min_speakers=, max_speakers=,
+  overlap_mode=)`, sync and async. `overlap_mode` is `"separate"`,
+  `"duplicate"` or `"exclusive"`. Anything you leave out is not sent, so
+  existing calls are unchanged.
+
+### Fixed
+
+- A failed speaker job now raises with the server's reason instead of
+  "Unknown error".
+
 ## 2.14.0 — 2026-12-14
 
 ### Changed — safer requests and polling (PLAT-4805)

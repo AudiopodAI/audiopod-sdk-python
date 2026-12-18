@@ -154,3 +154,42 @@ def test_async_engine_catalog(base_url):
             return await client.voice.list_tts_engines()
 
     assert asyncio.run(run())["path"] == "/api/v1/voice/tts-engines"
+
+
+EXTRACT_OPTIONS = dict(num_speakers=3, min_speakers=2, max_speakers=4, overlap_mode="exclusive")
+EXTRACT_QUERY = {
+    "num_speakers": "3",
+    "min_speakers": "2",
+    "max_speakers": "4",
+    "overlap_mode": "exclusive",
+}
+
+
+def test_sync_extract_sends_options_as_query_and_url_as_form(base_url):
+    client = Client(api_key="ap_test", base_url=base_url, max_retries=0)
+    echo = client.speaker.extract(url="https://example.com/a.mp3", **EXTRACT_OPTIONS)
+    assert echo["path"] == "/api/v1/speaker/extract"
+    assert echo["fields"] == {"url": "https://example.com/a.mp3"}
+    assert echo["query"] == EXTRACT_QUERY
+
+
+def test_sync_extract_omits_unset_options(base_url):
+    client = Client(api_key="ap_test", base_url=base_url, max_retries=0)
+    assert client.speaker.extract(url="https://example.com/a.mp3")["query"] == {}
+    echo = client.speaker.extract(url="https://example.com/a.mp3", num_speakers=2)
+    assert echo["query"] == {"num_speakers": "2"}
+
+
+def test_async_extract_sends_options_as_query(base_url):
+    async def run():
+        async with AsyncClient(api_key="ap_test", base_url=base_url) as client:
+            return (
+                await client.speaker.extract(url="https://example.com/a.mp3", **EXTRACT_OPTIONS),
+                await client.speaker.extract(url="https://example.com/a.mp3"),
+            )
+
+    echo, plain = asyncio.run(run())
+    assert echo["path"] == "/api/v1/speaker/extract"
+    assert echo["fields"] == {"url": "https://example.com/a.mp3"}
+    assert echo["query"] == EXTRACT_QUERY
+    assert plain["query"] == {}

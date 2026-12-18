@@ -2,8 +2,10 @@
 Speaker Service - Speaker diarization and extraction
 """
 
-from typing import Optional, Dict, Any, List
+from typing import Optional, Dict, Any, List, Literal
 from .base import BaseService
+
+OverlapMode = Literal["separate", "duplicate", "exclusive"]
 
 
 class SpeakerService(BaseService):
@@ -18,7 +20,8 @@ class SpeakerService(BaseService):
         timeout: int = 600,
     ) -> Dict[str, Any]:
         """
-        Identify and separate speakers in audio.
+        Find who spoke when. Returns a timeline, no audio files; use
+        :meth:`extract` for one audio file per speaker.
 
         Args:
             audio_file: Path to local audio file
@@ -71,39 +74,70 @@ class SpeakerService(BaseService):
         url: Optional[str] = None,
         wait_for_completion: bool = False,
         timeout: int = 600,
+        num_speakers: Optional[int] = None,
+        min_speakers: Optional[int] = None,
+        max_speakers: Optional[int] = None,
+        overlap_mode: Optional[OverlapMode] = None,
     ) -> Dict[str, Any]:
         """
-        Extract individual speaker audio tracks.
+        Split a recording into one audio file per speaker.
 
         Args:
             audio_file: Path to local audio file
             url: URL of audio file
             wait_for_completion: Wait for completion
             timeout: Max wait time in seconds
+            num_speakers: Exact number of speakers, if you know it
+                (auto-detected if not provided)
+            min_speakers: Fewest speakers to expect; ignored when
+                ``num_speakers`` is set
+            max_speakers: Most speakers to expect; ignored when
+                ``num_speakers`` is set
+            overlap_mode: What to do where people talk at once: "separate"
+                isolates each voice, "duplicate" leaves the overlap in every
+                track it belongs to, "exclusive" keeps it only in the main
+                speaker's track. Leave it unset for the server default.
 
         Returns:
-            Job dict with speaker audio URLs when completed
+            Job dict. When completed, ``job["result"]["speakers"]`` has one
+            entry per speaker with its ``label`` and ``download_url``.
         """
         data = {}
         if url:
             data["url"] = url
+        # Query parameters, like num_speakers on diarize: the API does not
+        # read the speaker counts from the form body.
+        options = {
+            "num_speakers": num_speakers,
+            "min_speakers": min_speakers,
+            "max_speakers": max_speakers,
+            "overlap_mode": overlap_mode,
+        }
+        params = {k: v for k, v in options.items() if v is not None} or None
 
         files = self._prepare_file_upload(audio_file, "file") if audio_file else None
 
         if self.async_mode:
-            return self._async_extract(data, files, wait_for_completion, timeout)
+            return self._async_extract(data, files, params, wait_for_completion, timeout)
 
-        response = self.client.request("POST", "/api/v1/speaker/extract", data=data, files=files)
+        response = self.client.request(
+            "POST", "/api/v1/speaker/extract", data=data, files=files, params=params
+        )
 
         if wait_for_completion:
             return self._wait_for_completion(response["id"], timeout)
         return response
 
     async def _async_extract(
-        self, data: Dict, files: Optional[Dict], wait_for_completion: bool, timeout: int
+        self,
+        data: Dict,
+        files: Optional[Dict],
+        params: Optional[Dict],
+        wait_for_completion: bool,
+        timeout: int,
     ) -> Dict[str, Any]:
         response = await self.client.request(
-            "POST", "/api/v1/speaker/extract", data=data, files=files
+            "POST", "/api/v1/speaker/extract", data=data, files=files, params=params
         )
         if wait_for_completion:
             return await self._async_wait_for_completion(response["id"], timeout)

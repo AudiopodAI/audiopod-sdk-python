@@ -50,7 +50,8 @@ pip install audiopod
 | Audio to MIDI | `client.midi.convert(file=...)` → `merged_midi_url` |
 | Music generation | `client.music.generate(prompt=..., duration=60, wait_for_completion=True)` → `output_url` |
 | Noise reduction | `client.denoiser.denoise(file=... or url=...)` → `output_url` |
-| Speaker separation | `client.speaker.diarize(audio_file=..., wait_for_completion=True)` |
+| Speaker separation (one audio file per speaker) | `client.speaker.extract(audio_file=... or url=..., num_speakers=2, wait_for_completion=True)` → `result["speakers"][i]["download_url"]` |
+| Who spoke when (no audio files) | `client.speaker.diarize(audio_file=... or url=..., num_speakers=2, wait_for_completion=True)` |
 | Speech translation / dubbing | `client.translation.translate(audio_file=..., target_language="es")` |
 
 Check the exact signature with `help(client.<service>.<method>)` before
