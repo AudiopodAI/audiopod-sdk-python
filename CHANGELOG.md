@@ -9,12 +9,6 @@
   `"duplicate"` or `"exclusive"`. Anything you leave out is not sent, so
   existing calls are unchanged.
 
-### Added — format conversion (PLAT-4877)
-
-- `media_converter.convert(output_format, file= or url=, ...)` converts audio
-  and video and returns a `download_url`. `media_converter.get_job(job_id)`
-  looks a job up.
-
 ### Fixed
 
 - A failed speaker job now raises with the server's reason instead of

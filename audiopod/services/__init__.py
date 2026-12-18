@@ -18,7 +18,6 @@ from .audiobook import AudiobookService
 from .midi import MidiService
 from .podcast import PodcastService
 from .reader import ReaderService
-from .media_converter import MediaConverterService
 
 __all__ = [
     "BaseService",
@@ -37,6 +36,5 @@ __all__ = [
     "MidiService",
     "PodcastService",
     "ReaderService",
-    "MediaConverterService",
 ]
 
