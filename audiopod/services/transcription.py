@@ -136,12 +136,12 @@ class TranscriptionService(BaseService):
         if self.async_mode:
             return self._async_list_jobs(skip, limit)
         return self.client.request(
-            "GET", "/api/v1/transcription/jobs", params={"skip": skip, "limit": limit}
+            "GET", "/api/v1/transcription/jobs", params={"offset": skip, "limit": limit}
         )
 
     async def _async_list_jobs(self, skip: int, limit: int) -> List[Dict[str, Any]]:
         return await self.client.request(
-            "GET", "/api/v1/transcription/jobs", params={"skip": skip, "limit": limit}
+            "GET", "/api/v1/transcription/jobs", params={"offset": skip, "limit": limit}
         )
 
     def delete_job(self, job_id: int) -> Dict[str, str]:
@@ -159,7 +159,8 @@ class TranscriptionService(BaseService):
         
         Args:
             job_id: Job ID
-            format: Output format - 'json', 'txt', 'srt', 'vtt'
+            format: Output format - 'json' (returns a dict), or 'txt', 'srt',
+                'vtt' (return a string)
         """
         if self.async_mode:
             return self._async_get_transcript(job_id, format)

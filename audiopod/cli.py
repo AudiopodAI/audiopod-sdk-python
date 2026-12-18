@@ -9,9 +9,8 @@ Examples:
     audiopod music "lo-fi rainy 90 BPM" --duration 60 --out song.wav
     audiopod tts "Welcome to AudioPod." --voice 368 --out hello.wav
     audiopod transcribe meeting.mp3 --diarize --format srt
-    audiopod stems track.wav --mode six --out-dir stems/
+    audiopod stems track.wav --mode six
     audiopod clone reference.wav --name Narrator
-    audiopod jobs job_abc123
 """
 
 from __future__ import annotations
@@ -20,7 +19,6 @@ import argparse
 import json
 import os
 import sys
-import time
 from getpass import getpass
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -96,22 +94,9 @@ def _download(url: str, dest: Path) -> None:
             fh.write(chunk)
 
 
-def _wait_for_url(client: Client, job_id: Any, *, label: str, timeout: int) -> Dict[str, Any]:
-    """Generic poll loop. Each service's status endpoint returns
-    ``{"status": "...", "output_url": "..."}`` once complete."""
-    deadline = time.time() + timeout
-    while time.time() < deadline:
-        try:
-            response = client.request(
-                "GET", f"/api/v1/jobs/{job_id}", json_data=None
-            )
-        except AudioPodError:
-            response = None  # noqa: F841 — fall through to per-service polling
-        if response and isinstance(response, dict) and response.get("output_url"):
-            return response
-        time.sleep(2)
-        sys.stderr.write(f"{label}: still working...\n")
-    raise SystemExit(f"{label}: timed out after {timeout}s")
+def _source(source: str) -> Dict[str, str]:
+    """``url=`` for a link, ``file=`` for a local path."""
+    return {"url" if source.startswith(("http://", "https://")) else "file": source}
 
 
 # ---- Commands ----
@@ -176,32 +161,28 @@ def cmd_tts(args: argparse.Namespace) -> None:
 
 def cmd_transcribe(args: argparse.Namespace) -> None:
     client = _client(args)
-    job = client.transcription.transcribe(
-        source=args.source,
+    job = client.transcription.create(
+        **_source(args.source),
         language=args.lang,
-        diarize=args.diarize,
+        speaker_diarization=args.diarize,
         wait_for_completion=True,
         timeout=args.timeout,
     )
-    if args.out and isinstance(job, dict) and job.get("transcript_url"):
-        _download(job["transcript_url"], Path(args.out))
+    fmt = {"text": "txt"}.get(args.format, args.format)
+    transcript = client.transcription.get_transcript(job["id"], format=fmt)
+    text = transcript if isinstance(transcript, str) else json.dumps(transcript, indent=2)
+    if args.out:
+        Path(args.out).write_text(text, encoding="utf-8")
         print(f"Saved {args.out}")
     else:
-        _print(args, job)
+        print(text)
 
 
 def cmd_stems(args: argparse.Namespace) -> None:
     client = _client(args)
-    mode_map = {
-        "two": "2stem_vocals",
-        "four": "4stem",
-        "six": "6stem",
-        "sixteen": "16stem",
-    }
-    mode = mode_map.get(args.mode, "4stem")
-    job = client.stems.extract(
-        source=args.source,
-        mode=mode,
+    job = client.stems.separate(
+        **_source(args.source),
+        mode="mastering" if args.mode == "sixteen" else args.mode,
         wait_for_completion=True,
         timeout=args.timeout,
     )
@@ -236,12 +217,6 @@ def cmd_audiobook(args: argparse.Namespace) -> None:
         print(f"Saved {args.out}")
     else:
         _print(args, result)
-
-
-def cmd_jobs(args: argparse.Namespace) -> None:
-    client = _client(args)
-    response = client.request("GET", f"/api/v1/jobs/{args.job_id}", json_data=None)
-    _print(args, response)
 
 
 # ---- Parser ----
@@ -335,10 +310,6 @@ def build_parser() -> argparse.ArgumentParser:
     p_ab.add_argument("--out", default=None, help="Download the ACX package ZIP to this path.")
     p_ab.add_argument("--timeout", type=int, default=1800)
     p_ab.set_defaults(func=cmd_audiobook)
-
-    p_j = sub.add_parser("jobs", help="Look up an async job by id.")
-    p_j.add_argument("job_id")
-    p_j.set_defaults(func=cmd_jobs)
 
     return parser
 

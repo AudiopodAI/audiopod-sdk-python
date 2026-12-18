@@ -24,6 +24,7 @@ print(job["id"], job["status"])
 | Audio to MIDI | `client.midi.convert(...)` | [MIDI](https://docs.audiopod.ai/quickstarts/audio-to-midi) |
 | Music generation | `client.music.generate(...)` | [music](https://docs.audiopod.ai/quickstarts/music) |
 | Noise reduction | `client.denoiser.denoise(...)` | [noise reduction](https://docs.audiopod.ai/quickstarts/noise-reduction) |
+| Audio and video format conversion | `client.media_converter.convert(...)` | [media converter](https://docs.audiopod.ai/guides/media-converter) |
 | Speaker separation (one audio file per speaker) | `client.speaker.extract(...)` | [speakers](https://docs.audiopod.ai/api-reference/speaker-separation) |
 
 **Billing:** API-key requests are paid from a prepaid USD **API wallet** first
@@ -295,6 +296,10 @@ timeline = client.speaker.diarize(audio_file="interview.wav", num_speakers=2, wa
 ## Other Audio Services
 
 ```python
+# Format conversion (audio or video in; an audio format pulls the sound out of a video)
+converted = client.media_converter.convert("mp3", file="clip.mov")
+print(converted["download_url"])
+
 # Noise reduction
 clean = client.denoiser.denoise(audio_file="noisy.mp3", mode="studio", wait_for_completion=True)
 

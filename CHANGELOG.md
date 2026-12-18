@@ -9,10 +9,26 @@
   `"duplicate"` or `"exclusive"`. Anything you leave out is not sent, so
   existing calls are unchanged.
 
+### Added — format conversion (PLAT-4877)
+
+- `media_converter.convert(output_format, file= or url=, ...)` converts audio
+  and video and returns a `download_url`. `media_converter.get_job(job_id)`
+  looks a job up.
+
 ### Fixed
 
 - A failed speaker job now raises with the server's reason instead of
   "Unknown error".
+- `transcription.get_transcript(format="txt" | "srt" | "vtt")` returns the text.
+  It used to fail trying to read the file as JSON.
+- `transcription.list_jobs(skip=)` now skips; the API calls it `offset`.
+- CLI: `audiopod transcribe` and `audiopod stems` crashed before sending
+  anything. Both work again, and `transcribe` honours `--format` and `--out`.
+
+### Removed
+
+- CLI: `audiopod jobs`. It called `/api/v1/jobs/{id}`, which the API does not
+  serve. Use the service's `get_job(job_id)` instead.
 
 ## 2.14.0 — 2026-12-14
 

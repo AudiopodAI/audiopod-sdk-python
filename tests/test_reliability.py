@@ -35,6 +35,8 @@ def sleeps(monkeypatch):
 
 
 class _Resp:
+    headers: dict = {}
+
     def __init__(self, status=200, body=None):
         self.status_code = status
         self._body = body if body is not None else {"job": {"id": 7}}
