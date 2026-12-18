@@ -37,6 +37,9 @@ from .services import (
 
 logger = logging.getLogger(__name__)
 
+# Transcript downloads (txt, srt, vtt) answer with text, everything else with JSON.
+TEXT_TYPES = ("text/plain", "text/srt", "text/vtt")
+
 API_KEYS_URL = "https://audiopod.ai/dashboard/account/api-keys"
 
 AUTH_HINT = f"Set AUDIOPOD_API_KEY (or pass api_key=) — create a key at {API_KEYS_URL}"
@@ -166,6 +169,8 @@ class BaseClient:
             response.raise_for_status()
             if response.status_code == 204:
                 return {}
+            if response.headers.get("Content-Type", "").startswith(TEXT_TYPES):
+                return response.content.decode("utf-8")  # type: ignore[return-value]
             return response.json()
         except requests.exceptions.HTTPError as e:
             if response.status_code == 401:
@@ -473,6 +478,8 @@ class AsyncClient(BaseClient):
             return {}
         try:
             response.raise_for_status()
+            if response.headers.get("Content-Type", "").startswith(TEXT_TYPES):
+                return await response.text("utf-8")  # type: ignore[return-value]
             return await response.json()
         except aiohttp.ClientResponseError as e:
             if response.status in (401, 402):

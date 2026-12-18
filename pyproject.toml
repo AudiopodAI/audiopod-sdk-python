@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "audiopod"
-version = "2.14.0"
+version = "2.15.0"
 description = "AudioPod AI audio API for Python: speech-to-text transcription with speaker diarization, stem separation, text-to-speech, voice cloning, music generation, audio-to-MIDI and noise reduction"
 readme = "README.md"
 license = {text = "MIT"}
@@ -24,7 +24,7 @@ keywords = [
     "noise reduction", "mcp server",
 ]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",

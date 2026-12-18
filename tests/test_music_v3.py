@@ -347,6 +347,7 @@ def test_sync_client_merges_per_request_headers(monkeypatch):
 
     class _Resp:
         status_code = 200
+        headers: dict = {}
 
         def raise_for_status(self):
             return None

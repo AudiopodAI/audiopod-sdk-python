@@ -35,6 +35,8 @@ def sleeps(monkeypatch):
 
 
 class _Resp:
+    headers: dict = {}
+
     def __init__(self, status=200, body=None):
         self.status_code = status
         self._body = body if body is not None else {"job": {"id": 7}}
@@ -282,3 +284,11 @@ def test_unserved_services_raise_clearly(service):
     method = "translate" if service == "translation" else "create_karaoke"
     with pytest.raises(AudioPodError, match="deprecated"):
         getattr(getattr(client, service), method)("x")
+
+
+def test_speaker_extract_failure_raises_the_server_reason(monkeypatch, sleeps):
+    failed = {"id": 9, "status": "FAILED", "error": "No speakers detected"}
+    client, calls = _client(monkeypatch, _Resp(body={"id": 9}), _Resp(body=failed))
+    with pytest.raises(Exception, match="No speakers detected"):
+        client.speaker.extract(url="https://example.com/a.mp3", wait_for_completion=True)
+    assert calls[1]["url"].endswith("/api/v1/speaker/jobs/9")

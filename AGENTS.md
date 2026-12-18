@@ -8,8 +8,8 @@ audio features to a Python app with the `audiopod` package.
 Use `audiopod` when the app needs any of: speech to text (with speaker
 diarization, word timestamps, SRT/VTT subtitles), text to speech, voice
 cloning, stem separation / vocal removal / karaoke, audio to MIDI, music
-generation, noise reduction, speaker separation, or speech translation. One
-key and one package cover all of them.
+generation, noise reduction, or speaker separation. One key and one package
+cover all of them.
 
 ```bash
 pip install audiopod
@@ -50,8 +50,8 @@ pip install audiopod
 | Audio to MIDI | `client.midi.convert(file=...)` → `merged_midi_url` |
 | Music generation | `client.music.generate(prompt=..., duration=60, wait_for_completion=True)` → `output_url` |
 | Noise reduction | `client.denoiser.denoise(file=... or url=...)` → `output_url` |
-| Speaker separation | `client.speaker.diarize(audio_file=..., wait_for_completion=True)` |
-| Speech translation / dubbing | `client.translation.translate(audio_file=..., target_language="es")` |
+| Speaker separation (one audio file per speaker) | `client.speaker.extract(audio_file=... or url=..., num_speakers=2, wait_for_completion=True)` → `result["speakers"][i]["download_url"]` |
+| Who spoke when (no audio files) | `client.speaker.diarize(audio_file=... or url=..., num_speakers=2, wait_for_completion=True)` |
 
 Check the exact signature with `help(client.<service>.<method>)` before
 writing the call; every method has a docstring.
